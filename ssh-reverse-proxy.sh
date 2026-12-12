@@ -48,7 +48,31 @@ check_key() {
         echo -e "${GREEN}Ключ создан: $KEY_PATH${NC}"
         echo -e "${CYAN}Публичный ключ:${NC}"
         cat "${KEY_PATH}.pub"
-        echo -e "${YELLOW}Добавь его в authorized_keys на панели перед запуском туннеля.${NC}"
+        echo
+    fi
+}
+
+add_key_to_panel() {
+    load_config
+    if [[ -z "$PANEL_HOST" ]]; then
+        echo -e "${RED}Сначала настрой параметры (хост панели)!${NC}"
+        sleep 1
+        return
+    fi
+    check_key
+    echo -e "${YELLOW}Добавление публичного ключа на панель...${NC}"
+    echo -e "${CYAN}Введи пароль от панели, если спросит:${NC}"
+    if command -v ssh-copy-id >/dev/null 2>&1; then
+        ssh-copy-id -i "${KEY_PATH}.pub" -p "$PANEL_PORT" "${PANEL_USER}@${PANEL_HOST}"
+    else
+        # Fallback without ssh-copy-id
+        cat "${KEY_PATH}.pub" | ssh -p "$PANEL_PORT" "${PANEL_USER}@${PANEL_HOST}" \
+            "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+    fi
+    if [[ $? -eq 0 ]]; then
+        echo -e "${GREEN}Ключ успешно добавлен на панель.${NC}"
+    else
+        echo -e "${RED}Не удалось добавить ключ. Проверь доступ и пароль.${NC}"
     fi
 }
 
@@ -56,19 +80,21 @@ menu_main() {
     clear
     echo -e "${CYAN}=== SSH Reverse Proxy Manager ===${NC}"
     echo "1. Настроить параметры"
-    echo "2. Создать / запустить туннель"
-    echo "3. Проверить статус"
-    echo "4. Остановить / удалить туннель"
-    echo "5. Показать публичный ключ"
+    echo "2. Добавить публичный ключ на панель"
+    echo "3. Создать / запустить туннель"
+    echo "4. Проверить статус"
+    echo "5. Остановить / удалить туннель"
+    echo "6. Показать публичный ключ"
     echo "0. Выход"
     echo
     read -rp "Выбери пункт: " choice
     case $choice in
         1) menu_config ;;
-        2) create_tunnel ;;
-        3) check_status ;;
-        4) remove_tunnel ;;
-        5) show_key ;;
+        2) add_key_to_panel; read -rp "Нажми Enter..."; menu_main ;;
+        3) create_tunnel ;;
+        4) check_status ;;
+        5) remove_tunnel ;;
+        6) show_key ;;
         0) exit 0 ;;
         *) echo -e "${RED}Неверный выбор${NC}"; sleep 1; menu_main ;;
     esac
